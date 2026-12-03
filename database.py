@@ -1,6 +1,5 @@
 from sqlmodel import Session, SQLModel, create_engine
 
-
 sqlite_file_name = "notes.db"
 sqlite_url = f"sqlite:///{sqlite_file_name}"
 
