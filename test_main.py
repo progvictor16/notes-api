@@ -1,3 +1,8 @@
+# test_main.py - automatyczne testy API.
+# Uruchamianie: python -m pytest
+# pytest sam znajduje pliki test_*.py i funkcje test_*, uruchamia je po kolei
+# i pokazuje, które przeszły (passed), a które nie (failed).
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
@@ -7,47 +12,74 @@ from database import get_session
 from main import app
 
 
+# --- Fixture ---------------------------------------------------------------------
+# Fixture = funkcja, która PRZYGOTOWUJE coś przed testem i SPRZĄTA po nim.
+# Test, który ma parametr `client`, dostaje to, co ta fixture zwróci w yield
+# (pytest łączy je po nazwie: name="client").
+# Każdy test dostaje NOWĄ, pustą bazę, więc testy nie wpływają na siebie
+# i nigdy nie dotykają prawdziwego notes.db.
 @pytest.fixture(name="client")
 def client_fixture():
     # 1. baza w pamięci RAM ("sqlite://" bez nazwy pliku = w pamięci)
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
+        # StaticPool: jedno wspólne połączenie. Bez tego każde połączenie
+        # widziałoby własną, pustą bazę w pamięci.
         poolclass=StaticPool,
     )
     # 2. utwórz tabele w tej pustej bazie
+    # (TestClient nie odpala @app.on_event("startup"), więc robimy to sami)
     SQLModel.metadata.create_all(engine)
 
     with Session(engine) as session:
         # 3. podmień get_session na sesję testową
+        # dependency_overrides = "zamiast tej zależności użyj tej" (dubler aktora).
+        # Endpointy dalej proszą o SessionDep, ale dostają sesję z bazy w pamięci.
         def get_session_override():
             return session
 
         app.dependency_overrides[get_session] = get_session_override
 
         # 4. daj testowi klienta
+        # TestClient udaje przeglądarkę: wysyła requesty do app
+        # bez uruchamiania serwera.
+        # Kod PRZED yield = przygotowanie, yield = tu działa test,
+        # kod PO yield = sprzątanie.
         yield TestClient(app)
 
         # 5. po teście: cofnij podmianę
+        # `app` jest jeden na wszystkie testy, a ta sesja zaraz się zamknie.
+        # Sprzątamy, żeby nic nie zostało dla kolejnego testu.
         app.dependency_overrides.clear()
+
+
+# --- Testy -----------------------------------------------------------------------
+# Schemat każdego testu: 1) wyślij request, 2) sprawdź odpowiedź przez assert.
+# assert warunek = "to MUSI być prawdą". Jeśli nie jest, test failuje
+# i pytest pokazuje, co było, a co miało być.
 
 
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
+    # response.json() zamienia odpowiedź (tekst JSON) na słownik Pythona
     assert response.json() == {"status": "ok"}
 
 
 def test_create_note(client):
     response = client.post("/notes", json={"title": "title", "content": "content"})
     assert response.status_code == 200
+    # Nie sprawdzamy konkretnej wartości id (krucha), tylko że baza je nadała.
     assert "id" in response.json()
     assert response.json()["title"] == "title"
     assert response.json()["content"] == "content"
 
 
 def test_get_note(client):
+    # Najpierw TWORZYMY notatkę: każdy test zaczyna z pustą bazą.
     response = client.post("/notes", json={"title": "Zakupy", "content": "content"})
+    # ID bierzemy z odpowiedzi, zamiast zakładać, że to będzie 1.
     note_id = response.json()["id"]
 
     response = client.get(f"/notes/{note_id}")
@@ -56,6 +88,7 @@ def test_get_note(client):
 
 
 def test_get_note_not_found(client):
+    # 9999 = ID, którego na pewno nie ma w świeżej, pustej bazie.
     response = client.get("/notes/9999")
     assert response.status_code == 404
 
@@ -69,6 +102,7 @@ def test_update_note(client):
         f"/notes/{note_id}", json={"title": "title1", "content": "content1"}
     )
     assert response.status_code == 200
+    # Sprawdzamy EFEKT: dane naprawdę się zmieniły, a nie tylko kod 200.
     assert response.json()["title"] == "title1"
     assert response.json()["content"] == "content1"
 
@@ -81,10 +115,13 @@ def test_delete_note(client):
     response = client.delete(f"/notes/{note_id}")
     assert response.status_code == 200
 
+    # EFEKT usunięcia: ta sama notatka już nie istnieje -> 404.
     response = client.get(f"/notes/{note_id}")
     assert response.status_code == 404
 
 
 def test_invalid_id(client):
+    # "abc" to nie int -> FastAPI samo zwraca 422 (błąd walidacji),
+    # dzięki typowi `note_id: int` w endpoincie.
     response = client.get("/notes/abc")
     assert response.status_code == 422

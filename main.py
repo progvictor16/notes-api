@@ -1,6 +1,12 @@
-import logging
-import time
-from typing import Annotated
+# main.py - serce aplikacji: tu powstaje API i wszystkie endpointy.
+# Uruchamianie: fastapi dev main.py  ->  dokumentacja w przeglądarce: /docs
+
+# --- Importy -----------------------------------------------------------------
+# Kolejność (pilnuje jej Ruff): 1) biblioteka standardowa Pythona,
+# 2) zainstalowane pakiety (pip), 3) nasze własne pliki. Grupy oddziela pusta linia.
+import logging  # logi: "dziennik" aplikacji z czasem i poziomem ważności
+import time  # stoper do mierzenia, ile trwa request
+from typing import Annotated  # pozwala "dokleić" do typu dodatkowe informacje
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlmodel import Session, select
@@ -8,78 +14,140 @@ from sqlmodel import Session, select
 from database import create_db_and_tables, get_session
 from models import Note, NoteCreate
 
+# Skrót: "sesja bazy, którą FastAPI samo stworzy przez get_session".
+# Gdy endpoint ma parametr `session: SessionDep`, FastAPI przed wywołaniem
+# endpointu woła get_session() i podaje wynik (to jest Dependency Injection).
+# Dzięki temu nie piszemy w każdym endpoincie `Depends(get_session)` od nowa.
 SessionDep = Annotated[Session, Depends(get_session)]
 
+# --- Logi --------------------------------------------------------------------
+# basicConfig ustawia logi RAZ dla całego programu:
+# - level=INFO: pokazuj INFO, WARNING, ERROR (ukryj szczegółowe DEBUG)
+# - format: jak wygląda linijka, np. "2026-12-03 13:51:05 WARNING main: ..."
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
 )
 
+# Logger tego pliku. __name__ to nazwa modułu ("main"), więc w logach widać,
+# z którego pliku przyszła wiadomość.
 logger = logging.getLogger(__name__)
 
+# Obiekt aplikacji. Wszystkie @app.get/post/... "przyczepiają" endpointy do niego.
 app = FastAPI()
 
 
+# --- Middleware ----------------------------------------------------------------
+# Middleware to "ochroniarz na wejściu": przechodzi przez niego KAŻDY request,
+# zanim trafi do endpointu i zaraz po tym, jak endpoint odpowie.
+# Tu używamy go do zalogowania każdego requestu razem z czasem trwania.
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
+    # Start stopera (w sekundach). perf_counter jest dokładny do pomiaru czasu.
     start_time = time.perf_counter()
 
+    # call_next przekazuje request dalej, do właściwego endpointu.
+    # await = poczekaj, aż endpoint skończy. W `response` jest gotowa odpowiedź.
     response = await call_next(request)
 
+    # Ile minęło: (teraz - start) w sekundach, * 1000 = milisekundy.
+    # Nazwa NIE może być `time`, bo zasłoniłaby moduł time (UnboundLocalError).
     time_ms = (time.perf_counter() - start_time) * 1000
 
+    # Szablon + wartości: każdy znacznik dostaje kolejną wartość po przecinku.
+    # %s = wstaw jako tekst, %.1f = liczba z 1 miejscem po przecinku.
+    # Wynik np.: "GET /notes 200 2.4ms"
     logger.info(
         "%s %s %s %.1fms",
-        request.method,
-        request.url.path,
-        response.status_code,
+        request.method,  # GET / POST / PUT / DELETE
+        request.url.path,  # np. /notes/5
+        response.status_code,  # kod z ODPOWIEDZI (request go jeszcze nie zna)
         time_ms,
     )
 
+    # Bez tego przeglądarka nie dostałaby żadnej odpowiedzi.
     return response
 
 
+# --- Funkcje pomocnicze ------------------------------------------------------------
+# Szuka notatki po ID albo kończy request błędem 404.
+# Wydzielona, bo 3 endpointy (GET jednej, PUT, DELETE) robią to samo (zasada DRY:
+# Don't Repeat Yourself, czyli nie powtarzaj tego samego kodu).
 def find_note(note_id: int, session: Session):
+    # session.get(Model, id) = "daj mi wiersz z tej tabeli o tym kluczu głównym".
+    # Zwraca obiekt Note albo None, gdy takiego ID nie ma.
     note = session.get(Note, note_id)
     if not note:
+        # WARNING, a nie ERROR: aplikacja działa dobrze, to klient pyta o coś,
+        # czego nie ma. Logujemy note_id, bo `note` jest tu zawsze None.
         logger.warning("Note %s not found", note_id)
+        # raise przerywa funkcję ORAZ endpoint, który ją wywołał.
+        # FastAPI zamienia HTTPException na odpowiedź 404 z JSON-em {"detail": ...}.
         raise HTTPException(status_code=404, detail="Note not found")
     return note
 
 
+# --- Start aplikacji ----------------------------------------------------------------
+# Uruchamia się raz, przy starcie serwera: tworzy plik bazy i tabele, jeśli ich nie ma.
+# (on_event jest "deprecated", czyli przestarzałe; nowszy sposób to lifespan.
+# Działa, stąd tylko ostrzeżenie DeprecationWarning w testach.)
+# Uwaga: TestClient bez `with` NIE odpala startupu, dlatego testy tworzą tabele same.
 @app.on_event("startup")
 def on_startup():
     create_db_and_tables()
 
 
+# --- Endpointy -----------------------------------------------------------------------
+# Dekorator @app.METODA("ścieżka") mówi:
+# "gdy przyjdzie taki request, uruchom tę funkcję".
+# GET = odczyt, POST = tworzenie, PUT = zamiana całości, DELETE = usunięcie.
+# To, co funkcja zwraca (słownik, obiekt, lista), FastAPI zamienia na JSON.
+
+
+# Prosty endpoint "czy serwer żyje?" - używany np. przez monitoring i hosting w chmurze.
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
 
 
+# Tworzenie notatki.
+# `note: NoteCreate` = FastAPI czyta JSON z body requestu i sprawdza go modelem
+# NoteCreate (title i content muszą być tekstem). Złe dane -> automatycznie 422.
 @app.post("/notes")
 def create_note(note: NoteCreate, session: SessionDep):
+    # Z danych wejściowych (bez id) robimy obiekt tabeli Note. id = None na razie.
     new_note = Note(title=note.title, content=note.content)
-    session.add(new_note)
-    session.commit()
-    session.refresh(new_note)
+    session.add(new_note)  # "dodaj do poczekalni" (jak git add)
+    session.commit()  # zapisz naprawdę w bazie (jak git commit) - tu baza nadaje id
+    session.refresh(new_note)  # pobierz z bazy aktualne dane, czyli nadane id
+    # Log PO commit: logujemy dopiero to, co naprawdę się udało.
     logger.info("Created note %s", new_note.id)
     return new_note
 
 
+# Lista wszystkich notatek.
+# select(Note) = zapytanie "SELECT * FROM note", session.exec je wykonuje,
+# .all() zbiera wszystkie wyniki w listę.
 @app.get("/notes")
 def get_notes(session: SessionDep):
     return session.exec(select(Note)).all()
 
 
+# Jedna notatka po ID.
+# {note_id} w ścieżce trafia do parametru note_id. Typ `int` sprawia, że FastAPI
+# samo zamieni "5" na 5, a dla "abc" zwróci 422 (zamiast wywalić serwer 500).
 @app.get("/notes/{note_id}")
 def get_note(note_id: int, session: SessionDep):
-    note = find_note(note_id, session)
+    note = find_note(note_id, session)  # 404, jeśli nie ma
     return note
 
 
+# Aktualizacja notatki (PUT = podmień wszystkie pola).
+# Dostajemy ID z adresu i nowe dane z body (ten sam model co przy tworzeniu).
 @app.put("/notes/{note_id}")
 def modify_note(note_id: int, updated_note: NoteCreate, session: SessionDep):
     note = find_note(note_id, session)
+    # Zmieniamy pola ISTNIEJĄCEGO obiektu (a nie podmieniamy zmiennej `note`),
+    # dzięki temu sesja wie, który wiersz w bazie zaktualizować.
     note.title = updated_note.title
     note.content = updated_note.content
     session.add(note)
@@ -89,10 +157,11 @@ def modify_note(note_id: int, updated_note: NoteCreate, session: SessionDep):
     return note
 
 
+# Usunięcie notatki. Zwracamy usuniętą notatkę, żeby klient widział, co zniknęło.
 @app.delete("/notes/{note_id}")
 def delete_note(note_id: int, session: SessionDep):
     note = find_note(note_id, session)
-    session.delete(note)
-    session.commit()
+    session.delete(note)  # oznacz do usunięcia
+    session.commit()  # usuń naprawdę
     logger.info("Deleted note %s", note_id)
     return note
