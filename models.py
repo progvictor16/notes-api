@@ -22,3 +22,41 @@ class Note(NoteCreate, table=True):
     # po session.commit() baza nadaje kolejny numer.
     # primary_key=True = klucz główny: unikalny numer wiersza, po nim szuka session.get.
     id: int | None = Field(default=None, primary_key=True)
+
+
+# --- Użytkownicy ---------------------------------------------------------------
+# Trzy modele, bo dane użytkownika wyglądają inaczej w każdym miejscu:
+#   UserCreate - co klient WYSYŁA (ze zwykłym hasłem)
+#   User       - co jest w BAZIE (z hashem zamiast hasła)
+#   UserPublic - co API ZWRACA (bez hasła i bez hasha)
+
+
+# Model WEJŚCIOWY rejestracji (POST /users).
+# Tu hasło jest jeszcze zwykłym tekstem. Endpoint od razu zamienia je na hash
+# i samo hasło nigdzie nie jest zapisywane.
+class UserCreate(SQLModel):
+    username: str
+    password: str
+
+
+# Model TABELI użytkowników (tabela "user").
+# NIE dziedziczy po UserCreate: wtedy odziedziczyłby pole password
+# i zwykłe hasło trafiłoby do bazy. Zamiast niego jest hashed_password.
+# Tak jak Note musi dziedziczyć po SQLModel i mieć table=True.
+# username ma być unikalne (Field(unique=True)): baza nie pozwoli na dwóch
+# użytkowników o tej samej nazwie. index=True przyspiesza szukanie po nazwie
+# (jak spis treści w książce), a po nazwie będziemy szukać przy logowaniu.
+class User(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    username: str = Field(unique=True, index=True)
+    hashed_password: str
+
+
+# Model ODPOWIEDZI: to, co API pokazuje na zewnątrz.
+# Używany jako response_model=UserPublic w endpoincie: FastAPI przepuści
+# w odpowiedzi tylko te pola, więc hash nigdy nie wycieknie, nawet gdy
+# endpoint zwróci cały obiekt User.
+# id: int (bez None), bo zwracamy tylko użytkowników już zapisanych w bazie.
+class UserPublic(SQLModel):
+    id: int
+    username: str

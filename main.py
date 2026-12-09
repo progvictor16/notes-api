@@ -12,7 +12,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlmodel import Session, select
 
 from database import create_db_and_tables, get_session
-from models import Note, NoteCreate
+from models import Note, NoteCreate, User, UserCreate, UserPublic
+from security import hash_password
 
 # Skrót: "sesja bazy, którą FastAPI samo stworzy przez get_session".
 # Gdy endpoint ma parametr `session: SessionDep`, FastAPI przed wywołaniem
@@ -107,6 +108,38 @@ def on_startup():
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+# Rejestracja użytkownika.
+# response_model=UserPublic = "tarcza": cokolwiek funkcja zwróci, w odpowiedzi
+# wyjdą TYLKO pola z UserPublic (id, username). Zwracamy cały obiekt User
+# (z hashem), ale hash nigdy nie trafi do klienta.
+# status_code=201 = "Created": utworzono nowy zasób (dokładniejsze niż 200).
+# Uwaga na nazwy: `user` (małe) to dane z requestu (UserCreate, ze zwykłym
+# hasłem), `User` (duże) to model tabeli.
+@app.post("/users", response_model=UserPublic, status_code=201)
+def create_user(user: UserCreate, session: SessionDep):
+    # Czy ta nazwa jest już zajęta?
+    # select(User).where(...) = "daj użytkowników, GDZIE username równa się...",
+    # .first() = pierwszy znaleziony albo None, gdy nikogo takiego nie ma.
+    existing = session.exec(select(User).where(User.username == user.username)).first()
+
+    if existing:
+        # 409 Conflict = "taki zasób już istnieje" (a nie 404 = "nie ma").
+        raise HTTPException(status_code=409, detail="Username already taken")
+
+    # Hasło od razu zamieniamy na hash. Zwykłe hasło nigdy nie dotyka bazy.
+    new_user = User(
+        username=user.username, hashed_password=hash_password(user.password)
+    )
+
+    session.add(new_user)
+    session.commit()  # tu baza nadaje id
+    session.refresh(new_user)  # pobierz nadane id
+    # Logujemy nazwę, NIGDY hasło: logi czyta wiele osób i narzędzi,
+    # a hasło w logach to wyciek tak samo jak hasło w bazie.
+    logger.info("Created user %s", new_user.username)
+    return new_user
 
 
 # Tworzenie notatki.

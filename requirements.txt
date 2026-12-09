@@ -2,7 +2,10 @@ agent-detector==2.0.0
 annotated-doc==0.0.6
 annotated-types==0.8.0
 anyio==4.16.0
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
 certifi==2026.10.23
+cffi==2.1.1
 charset-normalizer==3.5.2
 click==8.5.1
 colorama==0.4.6
@@ -37,6 +40,8 @@ opentelemetry-semantic-conventions==0.66b2
 packaging==26.3
 pluggy==1.7.0
 protobuf==7.36.2
+pwdlib==0.4.2
+pycparser==3.12
 pydantic==2.14.3
 pydantic-extra-types==2.11.1
 pydantic-settings==2.16.3
