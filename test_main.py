@@ -125,3 +125,37 @@ def test_invalid_id(client):
     # dzięki typowi `note_id: int` w endpoincie.
     response = client.get("/notes/abc")
     assert response.status_code == 422
+
+
+# --- Testy użytkowników ------------------------------------------------------------
+# `client: TestClient` to podpowiedź typu: VS Code wie, czym jest client,
+# i podpowiada jego metody. Działa tak samo jak samo `client`.
+
+
+def test_create_user(client: TestClient):
+    response = client.post("/users", json={"username": "victor", "password": "kot123"})
+    # 201 = Created (ustawione przez status_code=201 w endpoincie).
+    assert response.status_code == 201
+
+    # Odpowiedź zawiera nazwę, którą wysłaliśmy.
+    assert response.json()["username"] == "victor"
+
+    # Test BEZPIECZEŃSTWA: sprawdzamy, czego w odpowiedzi NIE MA.
+    # response.json() to słownik, np. {"id": 1, "username": "victor"}.
+    # `"klucz" not in słownik` = True, gdy słownik NIE ma takiego klucza.
+    # Gdyby ktoś kiedyś usunął response_model=UserPublic, hash wyciekłby
+    # w odpowiedzi, a ten test od razu by to złapał.
+    assert "password" not in response.json()
+
+    assert "hashed_password" not in response.json()
+
+
+def test_create_user_duplicate(client: TestClient):
+    # Każdy test ma pustą bazę (fixture), więc pierwszego użytkownika
+    # musimy utworzyć sami. Ten z /docs siedzi w notes.db, którego test nie widzi.
+    response = client.post("/users", json={"username": "victor", "password": "kot123"})
+    assert response.status_code == 201
+
+    # Ta sama nazwa drugi raz -> endpoint ma odmówić.
+    response = client.post("/users", json={"username": "victor", "password": "kot123"})
+    assert response.status_code == 409
