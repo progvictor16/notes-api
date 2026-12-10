@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notes</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📝</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">📝</span>
+      <span>Notes</span>
+      <span class="status" id="api-status" title="Stan API (GET /health)">
+        <span class="dot"></span><span class="status-text">API…</span>
+      </span>
+    </div>
+    <div class="topbar-right">
+      <div class="user-chip hidden" id="user-chip">
+        <span class="avatar" id="user-avatar">?</span>
+        <div class="user-meta">
+          <strong id="user-name"></strong>
+          <small id="token-timer"></small>
+        </div>
+        <button class="btn ghost small" id="token-btn" title="Pokaż, co jest w tokenie JWT">Token</button>
+        <button class="btn ghost small" id="logout-btn">Wyloguj</button>
+      </div>
+      <button class="btn icon" id="theme-btn" title="Zmień motyw">🌙</button>
+    </div>
+  </header>
+
+  <!-- Ekran logowania / rejestracji -->
+  <main class="auth-screen" id="auth-screen">
+    <section class="auth-card">
+      <h1>Witaj w Notes</h1>
+      <p class="muted">Zaloguj się albo załóż konto, żeby zarządzać notatkami.</p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="login" role="tab">Logowanie</button>
+        <button class="tab" data-tab="register" role="tab">Rejestracja</button>
+      </div>
+
+      <form id="auth-form" autocomplete="on">
+        <label>
+          Nazwa użytkownika
+          <input name="username" required minlength="1" autocomplete="username" placeholder="np. victor">
+        </label>
+        <label>
+          Hasło
+          <input name="password" type="password" required autocomplete="current-password" placeholder="••••••">
+        </label>
+        <button class="btn primary full" type="submit" id="auth-submit">Zaloguj się</button>
+        <p class="form-error" id="auth-error"></p>
+      </form>
+    </section>
+  </main>
+
+  <!-- Główna aplikacja -->
+  <main class="app hidden" id="app-screen">
+    <div class="toolbar">
+      <div class="search">
+        <span>🔍</span>
+        <input id="search" placeholder="Szukaj w notatkach…">
+      </div>
+      <span class="muted" id="notes-count"></span>
+      <button class="btn primary" id="new-note-btn">+ Nowa notatka</button>
+    </div>
+
+    <div class="grid" id="notes-grid"></div>
+
+    <div class="empty hidden" id="empty-state">
+      <div class="empty-icon">🗒️</div>
+      <h2>Brak notatek</h2>
+      <p class="muted">Kliknij „Nowa notatka”, żeby dodać pierwszą.</p>
+    </div>
+  </main>
+
+  <!-- Okno: dodawanie / edycja notatki -->
+  <dialog id="note-dialog">
+    <form method="dialog" id="note-form">
+      <h2 id="note-dialog-title">Nowa notatka</h2>
+      <label>
+        Tytuł
+        <input name="title" required placeholder="Tytuł notatki">
+      </label>
+      <label>
+        Treść
+        <textarea name="content" required rows="8" placeholder="Co chcesz zapisać?"></textarea>
+      </label>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate>Anuluj</button>
+        <button class="btn primary" value="save" id="note-save">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Okno: potwierdzenie usunięcia -->
+  <dialog id="confirm-dialog">
+    <form method="dialog">
+      <h2>Usunąć notatkę?</h2>
+      <p class="muted" id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel">Anuluj</button>
+        <button class="btn danger" value="ok">Usuń</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Okno: podgląd tokenu JWT -->
+  <dialog id="token-dialog" class="wide">
+    <form method="dialog">
+      <h2>Twój token JWT</h2>
+      <p class="muted">Trzy części oddzielone kropkami. Nagłówek i treść każdy może odczytać, podpis zna tylko serwer.</p>
+      <div class="jwt-raw" id="jwt-raw"></div>
+      <div class="jwt-parts">
+        <div><h3 class="c-header">Nagłówek</h3><pre id="jwt-header"></pre></div>
+        <div><h3 class="c-payload">Treść (payload)</h3><pre id="jwt-payload"></pre></div>
+      </div>
+      <p class="muted small" id="jwt-exp"></p>
+      <div class="dialog-actions">
+        <button class="btn primary" value="close">Zamknij</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

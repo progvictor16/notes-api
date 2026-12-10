@@ -6,10 +6,12 @@
 # 2) zainstalowane pakiety (pip), 3) nasze własne pliki. Grupy oddziela pusta linia.
 import logging  # logi: "dziennik" aplikacji z czasem i poziomem ważności
 import time  # stoper do mierzenia, ile trwa request
+from pathlib import Path  # ścieżki do plików niezależne od systemu
 from typing import Annotated  # pozwala "dokleić" do typu dodatkowe informacje
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
 from database import create_db_and_tables, get_session
@@ -36,6 +38,13 @@ logger = logging.getLogger(__name__)
 
 # Obiekt aplikacji. Wszystkie @app.get/post/... "przyczepiają" endpointy do niego.
 app = FastAPI()
+
+# Frontend (folder frontend/: HTML, CSS, JS) serwowany pod adresem /app.
+# Ten sam adres co API = przeglądarka nie blokuje requestów (brak problemu CORS).
+# html=True: wejście na /app/ zwraca frontend/index.html.
+# Path(__file__).parent = folder, w którym leży main.py (działa z każdego miejsca).
+FRONTEND_DIR = Path(__file__).parent / "frontend"
+app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
 # --- Middleware ----------------------------------------------------------------
