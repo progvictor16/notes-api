@@ -9,11 +9,12 @@ import time  # stoper do mierzenia, ile trwa request
 from typing import Annotated  # pozwala "dokleić" do typu dodatkowe informacje
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 
 from database import create_db_and_tables, get_session
-from models import Note, NoteCreate, User, UserCreate, UserPublic
-from security import hash_password
+from models import Note, NoteCreate, Token, User, UserCreate, UserPublic
+from security import create_access_token, hash_password, verify_password
 
 # Skrót: "sesja bazy, którą FastAPI samo stworzy przez get_session".
 # Gdy endpoint ma parametr `session: SessionDep`, FastAPI przed wywołaniem
@@ -198,3 +199,47 @@ def delete_note(note_id: int, session: SessionDep):
     session.commit()  # usuń naprawdę
     logger.info("Deleted note %s", note_id)
     return note
+
+
+# Logowanie: login + hasło -> token JWT ("opaska na festiwalu").
+# Z tokenem klient wysyła kolejne requesty i nie podaje już hasła.
+# Ścieżka /token i formularz zamiast JSON-a to wymóg standardu OAuth2,
+# dzięki temu działa przycisk "Authorize" w /docs (krok 15c).
+@app.post("/token", response_model=Token)
+def login(
+    # OAuth2PasswordRequestForm = formularz z polami username i password
+    # (plus opcjonalne scope, client_id, client_secret, których nie używamy).
+    # Depends() z pustymi nawiasami = "FastAPI, zbuduj ten obiekt sam
+    # z danych formularza w requeście".
+    # form_data = to, co ktoś WPISAŁ. Zawsze istnieje.
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    session: SessionDep,
+):
+    # user = to, co znaleźliśmy w BAZIE. Gdy takiej nazwy nie ma, user to None.
+    user = session.exec(select(User).where(User.username == form_data.username)).first()
+
+    # `or` jest "leniwy": jeśli `not user` jest True (brak użytkownika),
+    # Python NIE sprawdza dalszej części, więc user.hashed_password
+    # nie wywali się na None. Dlatego `not user` musi stać pierwsze.
+    # verify_password(wpisane hasło z formularza, hash z bazy).
+    if not user or not verify_password(form_data.password, user.hashed_password):
+        # form_data.username, a nie user.username: user może tu być None.
+        # Nieudane logowania logujemy, żeby widzieć np. zgadywanie haseł.
+        logger.warning("Failed login for %s", form_data.username)
+        # 401 Unauthorized = "nie wiem, kim jesteś".
+        # TEN SAM komunikat dla złego loginu i złego hasła: atakujący nie
+        # dowie się, które nazwy użytkowników istnieją.
+        # Nagłówek WWW-Authenticate: Bearer mówi klientowi, jak się uwierzytelnić
+        # (wymóg standardu przy 401).
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Tu user NA PEWNO istnieje i hasło się zgadza (inaczej raise wyżej
+    # przerwałby funkcję), więc można bezpiecznie użyć user.username.
+    token = create_access_token(user.username)
+    logger.info("User %s logged in", user.username)
+    # Słownik pasuje do modelu Token (response_model), więc FastAPI go przepuści.
+    return {"access_token": token, "token_type": "bearer"}
