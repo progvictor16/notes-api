@@ -159,3 +159,40 @@ def test_create_user_duplicate(client: TestClient):
     # Ta sama nazwa drugi raz -> endpoint ma odmówić.
     response = client.post("/users", json={"username": "victor", "password": "kot123"})
     assert response.status_code == 409
+
+
+# --- Testy logowania -------------------------------------------------------------
+# Kolejność jak w prawdziwej aplikacji: najpierw rejestracja (POST /users),
+# potem logowanie (POST /token), które dopiero WYDAJE token.
+# Uwaga: /users przyjmuje JSON (json=), a /token FORMULARZ (data=),
+# bo tak wymaga standard OAuth2 (OAuth2PasswordRequestForm).
+
+
+def test_login(client: TestClient):
+    # Pusta baza w teście, więc najpierw zakładamy konto.
+    response = client.post("/users", json={"username": "victor", "password": "kot123"})
+    assert response.status_code == 201
+
+    response = client.post("/token", data={"username": "victor", "password": "kot123"})
+    assert response.status_code == 200
+
+    # Nie sprawdzamy dokładnej wartości tokenu: zawiera czas wygaśnięcia,
+    # więc za każdym razem jest inny. Sprawdzamy, że JEST i ma dobry typ.
+    assert "access_token" in response.json()
+    assert response.json()["token_type"] == "bearer"
+
+
+def test_login_wrong_password(client: TestClient):
+    response = client.post("/users", json={"username": "victor", "password": "kot123"})
+    assert response.status_code == 201
+
+    # Użytkownik istnieje, ale hasło jest inne -> 401.
+    response = client.post("/token", data={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 401
+
+
+def test_login_unknown_user(client: TestClient):
+    # Celowo BEZ rejestracji: takiego użytkownika nie ma, user w endpoincie = None.
+    # Ten test pilnuje, żeby był ładny 401, a nie 500 (błąd z user.username w logu).
+    response = client.post("/token", data={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 401

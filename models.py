@@ -60,3 +60,13 @@ class User(SQLModel, table=True):
 class UserPublic(SQLModel):
     id: int
     username: str
+
+
+# Model ODPOWIEDZI logowania (POST /token).
+# Bez table=True, bo tokenów nie zapisujemy w bazie: serwer nie musi ich
+# pamiętać, wystarczy, że umie sprawdzić podpis.
+# Nazwy pól access_token i token_type wymaga standard OAuth2. Dzięki nim
+# przycisk "Authorize" w /docs wie, skąd wziąć token.
+class Token(SQLModel):
+    access_token: str  # sam token JWT, "eyJ..."
+    token_type: str  # zawsze "bearer" = "kto ma token, ten ma dostęp"
