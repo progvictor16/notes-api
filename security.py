@@ -71,3 +71,23 @@ def create_access_token(username: str) -> str:
     payload = {"sub": username, "exp": expire}
     # encode = zakoduj treść i dołóż podpis. Wynik to tekst "eyJ...".
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+# Odwrotność create_access_token: "czytnik opasek przy bramce".
+# Dostaje token z requestu, zwraca nazwę użytkownika albo None, gdy tokenowi
+# nie można ufać. Ten plik nie wie nic o HTTP: zamianę None na 401 robi main.py.
+def decode_access_token(token: str) -> str | None:
+    try:
+        # decode SAM sprawdza podpis (czy nikt nie zmienił treści) i "exp"
+        # (czy nie minęło 30 minut). Gdy coś jest nie tak, rzuca wyjątek.
+        # algorithms=[ALGORITHM]: akceptujemy TYLKO HS256, cokolwiek twierdzi
+        # nagłówek tokenu (chroni przed tokenem z "alg": "none").
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        # .get zamiast ["sub"]: brak "sub" da None zamiast KeyError.
+        return payload.get("sub")
+    # InvalidTokenError to "rodzic" wszystkich błędów tokenu: łapie naraz
+    # podróbkę (InvalidSignatureError), wygasły token (ExpiredSignatureError)
+    # i śmieci (DecodeError). Zły token to normalna sytuacja, nie awaria,
+    # więc zamiast błędu 500 spokojnie zwracamy None.
+    except jwt.InvalidTokenError:
+        return None

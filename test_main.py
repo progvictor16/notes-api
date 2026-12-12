@@ -196,3 +196,56 @@ def test_login_unknown_user(client: TestClient):
     # Ten test pilnuje, żeby był ładny 401, a nie 500 (błąd z user.username w logu).
     response = client.post("/token", data={"username": "victor", "password": "kot1234"})
     assert response.status_code == 401
+
+
+# --- Testy chronionego endpointu /users/me ---------------------------------------
+# Request ma 3 części: adres ("/users/me"), NAGŁÓWKI (headers) i body (json=/data=).
+# Nagłówki to "informacje na kopercie", m.in. kto pyta. Token jedzie w nagłówku
+# Authorization jako "Bearer <token>" (Bearer = "okaziciel": kto ma token, ma dostęp).
+# Nigdy w adresie: adresy trafiają do logów i historii przeglądarki.
+
+
+def test_read_current_user(client: TestClient):
+    response = client.post("/users", json={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 201
+
+    response = client.post("/token", data={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 200
+
+    token = response.json()["access_token"]
+
+    # headers= niczego nie sprawdza, tylko WYSYŁA token. Sprawdzają asserty niżej.
+    # f"Bearer {token}" -> "Bearer eyJhbGci..." (f-string wstawia wartość zmiennej).
+    response = client.get("/users/me", headers={"Authorization": f"Bearer {token}"})
+    # Najpierw status, potem treść: przy 401 zobaczymy czytelne "401 == 200"
+    # zamiast mylącego KeyError: 'username'.
+    assert response.status_code == 200
+    assert response.json()["username"] == "victor"
+
+
+def test_read_current_user_without_token(client: TestClient):
+    # Konto istnieje i logowanie się udało...
+    response = client.post("/users", json={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 201
+
+    response = client.post("/token", data={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 200
+
+    # ...ale bez nagłówka serwer nie wie, kto pyta (niczego nie pamięta) -> 401.
+    # To odpowiedź oauth2_scheme: "Not authenticated".
+    response = client.get("/users/me")
+    assert response.status_code == 401
+
+
+def test_read_current_user_invalid_token(client: TestClient):
+    response = client.post("/users", json={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 201
+
+    response = client.post("/token", data={"username": "victor", "password": "kot1234"})
+    assert response.status_code == 200
+
+    # Nagłówek jest, ale z podróbką zamiast tokenu. oauth2_scheme go przepuszcza,
+    # odrzuca dopiero decode_access_token -> 401 "Could not validate credentials".
+    # W body 401 nie ma "username", więc sprawdzamy tylko status.
+    response = client.get("/users/me", headers={"Authorization": "Bearer abc"})
+    assert response.status_code == 401

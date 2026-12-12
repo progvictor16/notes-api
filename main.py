@@ -10,19 +10,31 @@ from pathlib import Path  # ścieżki do plików niezależne od systemu
 from typing import Annotated  # pozwala "dokleić" do typu dodatkowe informacje
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
 from database import create_db_and_tables, get_session
 from models import Note, NoteCreate, Token, User, UserCreate, UserPublic
-from security import create_access_token, hash_password, verify_password
+from security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
 
 # Skrót: "sesja bazy, którą FastAPI samo stworzy przez get_session".
 # Gdy endpoint ma parametr `session: SessionDep`, FastAPI przed wywołaniem
 # endpointu woła get_session() i podaje wynik (to jest Dependency Injection).
 # Dzięki temu nie piszemy w każdym endpoincie `Depends(get_session)` od nowa.
 SessionDep = Annotated[Session, Depends(get_session)]
+
+
+# "Czytnik nagłówka" z tokenem. Robi dwie rzeczy:
+# 1) z requestu bierze nagłówek "Authorization: Bearer eyJ..." i oddaje sam token
+#    (bez słowa "Bearer"). Gdy nagłówka nie ma -> od razu 401 "Not authenticated".
+# 2) tokenUrl="token" mówi /docs, gdzie się logować: stąd przycisk "Authorize".
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 # --- Logi --------------------------------------------------------------------
 # basicConfig ustawia logi RAZ dla całego programu:
@@ -97,6 +109,44 @@ def find_note(note_id: int, session: Session):
     return note
 
 
+# --- Bramkarz: kto wysłał ten request? -------------------------------------------
+# To ZALEŻNOŚĆ (dependency), nie zwykła funkcja: nigdzie jej sami nie wołamy.
+# FastAPI wywołuje ją samo przed każdym endpointem z parametrem
+# `current_user: CurrentUser`. Łańcuch przy każdym requeście:
+#   nagłówek Authorization -> oauth2_scheme (sam token)
+#   -> decode_access_token (podpis i "exp" OK? -> nazwa użytkownika)
+#   -> baza (czy taki użytkownik istnieje?) -> endpoint dostaje gotowy obiekt User.
+# Jeśli któryś krok się nie uda: 401, a kod endpointu w ogóle się NIE wykona.
+# Serwer niczego nie "pamięta": sprawdza token przy KAŻDYM requeście od nowa.
+def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    session: SessionDep,
+) -> User:
+    # Jeden błąd tworzony raz, rzucany w dwóch miejscach niżej.
+    # Ten sam komunikat w obu przypadkach: nie zdradzamy, CO było nie tak.
+    credentials_error = HTTPException(
+        status_code=401,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    # None = podróbka, wygasły token, śmieci zamiast tokenu albo brak "sub".
+    username = decode_access_token(token)
+    if username is None:
+        raise credentials_error
+
+    # Token może być prawdziwy (dobry podpis, nie wygasł), a konta już nie ma,
+    # np. zostało usunięte. Dlatego sprawdzamy jeszcze bazę.
+    user = session.exec(select(User).where(User.username == username)).first()
+    if not user:
+        raise credentials_error
+    return user
+
+
+# Skrót, tak jak SessionDep. Parametr `current_user: CurrentUser` w endpoincie
+# = "ten endpoint jest chroniony i dostaje zalogowanego użytkownika".
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
 # --- Start aplikacji ----------------------------------------------------------------
 # Uruchamia się raz, przy starcie serwera: tworzy plik bazy i tabele, jeśli ich nie ma.
 # (on_event jest "deprecated", czyli przestarzałe; nowszy sposób to lifespan.
@@ -150,6 +200,15 @@ def create_user(user: UserCreate, session: SessionDep):
     # a hasło w logach to wyciek tak samo jak hasło w bazie.
     logger.info("Created user %s", new_user.username)
     return new_user
+
+
+# "Kim jestem?" Pierwszy chroniony endpoint.
+# Całą pracę (token, podpis, baza) robi CurrentUser, zanim ta funkcja ruszy,
+# więc wystarczy zwrócić gotowego użytkownika.
+# response_model=UserPublic: w odpowiedzi tylko id i username, bez hashed_password.
+@app.get("/users/me", response_model=UserPublic)
+def read_current_user(current_user: CurrentUser):
+    return current_user
 
 
 # Tworzenie notatki.
