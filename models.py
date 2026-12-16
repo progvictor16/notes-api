@@ -22,6 +22,12 @@ class Note(NoteCreate, table=True):
     # po session.commit() baza nadaje kolejny numer.
     # primary_key=True = klucz główny: unikalny numer wiersza, po nim szuka session.get.
     id: int | None = Field(default=None, primary_key=True)
+    # Właściciel notatki: id użytkownika z tabeli "user".
+    # foreign_key="user.id" = klucz obcy: baza wie, że ta liczba wskazuje
+    # na wiersz w tabeli user (jak numer klienta na paragonie).
+    # Nie ma go w NoteCreate, więc klient NIE może go wysłać: ustawia go
+    # endpoint na podstawie tokenu.
+    user_id: int | None = Field(default=None, foreign_key="user.id")
 
 
 # --- Użytkownicy ---------------------------------------------------------------
