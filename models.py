@@ -56,6 +56,11 @@ class User(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     username: str = Field(unique=True, index=True)
     hashed_password: str
+    # Rola: "user" (zwykły) albo "admin". Każde nowe konto dostaje "user".
+    # NIE ma jej w UserCreate, więc nikt nie wyśle przy rejestracji
+    # "role": "admin". Admina robi się tylko skryptem make_admin.py.
+    # Rola jest w BAZIE, nie w tokenie: zmiana działa od następnego requestu.
+    role: str = Field(default="user")
 
 
 # Model ODPOWIEDZI: to, co API pokazuje na zewnątrz.
@@ -66,6 +71,7 @@ class User(SQLModel, table=True):
 class UserPublic(SQLModel):
     id: int
     username: str
+    role: str  # widoczna w /users/me: frontend wie, czy pokazać panel admina
 
 
 # Model ODPOWIEDZI logowania (POST /token).

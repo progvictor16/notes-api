@@ -17,6 +17,7 @@ from pathlib import Path  # ścieżki do plików niezależne od systemu
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
+from admin import router as admin_router
 from auth import router as auth_router
 from database import create_db_and_tables
 from notes import router as notes_router
@@ -36,10 +37,11 @@ logger = logging.getLogger(__name__)
 # Obiekt aplikacji. Routery, middleware i frontend "przyczepiają się" do niego.
 app = FastAPI()
 
-# Podpięcie routerów: wszystkie endpointy z auth.py i notes.py stają się częścią app.
-# `as auth_router` w imporcie = nadajemy inną nazwę, bo oba pliki mają `router`.
+# Podpięcie routerów: endpointy z auth.py, notes.py i admin.py stają się częścią app.
+# `as auth_router` w imporcie = nadajemy inną nazwę, bo każdy plik ma `router`.
 app.include_router(auth_router)
 app.include_router(notes_router)
+app.include_router(admin_router)
 
 # Frontend (folder frontend/: HTML, CSS, JS) serwowany pod adresem /app.
 # Ten sam adres co API = przeglądarka nie blokuje requestów (brak problemu CORS).

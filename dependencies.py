@@ -69,3 +69,22 @@ def get_current_user(
 # Skrót, tak jak SessionDep. Parametr `current_user: CurrentUser` w endpoincie
 # = "ten endpoint jest chroniony i dostaje zalogowanego użytkownika".
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+# --- Drugi bramkarz: tylko admin --------------------------------------------------
+# Zależność, która sama prosi o inną zależność (CurrentUser). FastAPI wywołuje
+# je po kolei:
+#   1) get_current_user: kim jesteś?       -> 401, gdy brak albo zły token
+#   2) get_current_admin: jesteś adminem?  -> 403, gdy rola to nie "admin"
+# Dzięki temu nie kopiujemy sprawdzania tokenu: dokładamy tylko JEDEN warunek.
+# 403, a nie 401: bramkarz 1 już wie, kim jesteś. 403 = "znam cię, ale nie wolno ci".
+def get_current_admin(current_user: CurrentUser) -> User:
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    return current_user
+
+
+# Skrót: `admin: AdminUser` w endpoincie = "tylko dla admina".
+# UWAGA: w Depends musi być get_current_admin, a NIE get_current_user.
+# Z get_current_user wszedłby każdy zalogowany, a test 403 to wyłapie.
+AdminUser = Annotated[User, Depends(get_current_admin)]
