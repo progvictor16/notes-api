@@ -169,6 +169,17 @@ function accent(id) {
   return colors[id % colors.length];
 }
 
+// Numer notatki "dla ludzi": 1, 2, 3... osobno dla każdego użytkownika.
+// note.id to numer wiersza we WSPÓLNEJ tabeli notatek wszystkich użytkowników,
+// więc u jednej osoby może wyglądać np. 3, 7, 12. Na ekranie pokazujemy
+// pozycję notatki na liście (od najstarszej), liczoną z WSZYSTKICH notatek,
+// a nie z wyników wyszukiwania, żeby numer nie skakał przy szukaniu.
+// Do API (edycja, usuwanie) dalej wysyłamy prawdziwe note.id.
+function noteNumber(note) {
+  const ids = state.notes.map((n) => n.id).sort((a, b) => a - b);
+  return ids.indexOf(note.id) + 1;
+}
+
 function renderNotes() {
   const query = $("#search").value.trim().toLowerCase();
   const notes = state.notes
@@ -195,7 +206,7 @@ function renderNotes() {
     footer.className = "note-footer";
     const id = document.createElement("span");
     id.className = "note-id";
-    id.textContent = `#${note.id}`;
+    id.textContent = `#${noteNumber(note)}`;
 
     const actions = document.createElement("div");
     actions.className = "note-actions";
@@ -238,7 +249,7 @@ function openEditor(note) {
   const form = $("#note-form");
   form.title.value = note ? note.title : "";
   form.content.value = note ? note.content : "";
-  $("#note-dialog-title").textContent = note ? `Edycja notatki #${note.id}` : "Nowa notatka";
+  $("#note-dialog-title").textContent = note ? `Edycja notatki #${noteNumber(note)}` : "Nowa notatka";
   $("#note-dialog").returnValue = ""; // Esc nie może "odziedziczyć" poprzedniego "save"
   $("#note-dialog").showModal();
   form.title.focus();
