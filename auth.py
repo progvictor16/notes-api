@@ -103,6 +103,14 @@ def login(
 
     # Tu user NA PEWNO istnieje i hasło się zgadza (inaczej raise wyżej
     # przerwałby funkcję), więc można bezpiecznie użyć user.username.
+
+    # Zablokowany: hasło dobre, ale wejść nie wolno -> 403 ("znam cię, nie wolno ci").
+    # Sprawdzamy to DOPIERO PO haśle: bez hasła nikt nie sprawdzi,
+    # które konta są zablokowane (zły login/hasło dalej daje to samo 401).
+    if not user.is_active:
+        logger.warning("Blocked %s tried to login", user.username)
+        raise HTTPException(status_code=403, detail="User is blocked")
+
     token = create_access_token(user.username)
     logger.info("User %s logged in", user.username)
     # Słownik pasuje do modelu Token (response_model), więc FastAPI go przepuści.

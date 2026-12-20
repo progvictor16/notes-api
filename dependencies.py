@@ -63,6 +63,11 @@ def get_current_user(
     user = session.exec(select(User).where(User.username == username)).first()
     if not user:
         raise credentials_error
+    # Zablokowany: token prawdziwy, ale konto na "czarnej liście" -> 403.
+    # Działa OD RAZU, także dla tokenów wydanych przed blokadą, bo przy każdym
+    # requeście czytamy użytkownika z bazy (a nie ufamy samemu tokenowi).
+    elif not user.is_active:
+        raise HTTPException(status_code=403, detail="User is blocked")
     return user
 
 

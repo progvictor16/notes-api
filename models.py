@@ -61,6 +61,7 @@ class User(SQLModel, table=True):
     # "role": "admin". Admina robi się tylko skryptem make_admin.py.
     # Rola jest w BAZIE, nie w tokenie: zmiana działa od następnego requestu.
     role: str = Field(default="user")
+    is_active: bool = Field(default=True)
 
 
 # Model ODPOWIEDZI: to, co API pokazuje na zewnątrz.
@@ -72,6 +73,7 @@ class UserPublic(SQLModel):
     id: int
     username: str
     role: str  # widoczna w /users/me: frontend wie, czy pokazać panel admina
+    is_active: bool
 
 
 # Model ODPOWIEDZI logowania (POST /token).
