@@ -70,8 +70,16 @@ Tests use a separate in-memory database, so they never touch `notes.db`.
 ## Project structure
 
 ```
-main.py       # API endpoints
-models.py     # data models (NoteCreate, Note)
-database.py   # database connection and session
-test_main.py  # automatic tests
+main.py           # app setup, logging, routers, frontend
+notes.py          # /notes endpoints (CRUD, only your own notes)
+auth.py           # /users and /token (register, login)
+admin.py          # /admin endpoints (users, blocking, moderation)
+dependencies.py   # shared dependencies (session, current user, admin)
+models.py         # data models (User, Note, ...)
+database.py       # database connection and session
+security.py       # password hashing and JWT tokens
+make_admin.py     # script that gives a user the admin role
+frontend/         # static web UI
+tests/            # automatic tests (conftest.py = shared fixtures)
+pytest.ini        # pytest settings
 ```
