@@ -66,6 +66,12 @@
           Hasło
           <input name="password" type="password" required autocomplete="current-password" placeholder="••••••">
         </label>
+        <!-- Wymagania hasła: tylko przy rejestracji, odhaczane na żywo.
+             Te same zasady co w models.py (UserCreate). -->
+        <ul class="pw-rules hidden" id="pw-rules" aria-live="polite">
+          <li data-rule="length"><span class="rule-icon"></span><span class="rule-text"></span><span class="rule-count"></span></li>
+          <li data-rule="special"><span class="rule-icon"></span><span class="rule-text"></span><span class="rule-count"></span></li>
+        </ul>
         <button class="btn primary full" type="submit" id="auth-submit">Zaloguj się</button>
       </form>
     </section>

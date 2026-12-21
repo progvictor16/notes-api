@@ -2,6 +2,7 @@
 # SQLModel łączy dwie rzeczy w jednym: Pydantic (sprawdzanie danych z requestu)
 # i SQLAlchemy (tabele w bazie danych).
 
+from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 
@@ -40,9 +41,30 @@ class Note(NoteCreate, table=True):
 # Model WEJŚCIOWY rejestracji (POST /users).
 # Tu hasło jest jeszcze zwykłym tekstem. Endpoint od razu zamienia je na hash
 # i samo hasło nigdzie nie jest zapisywane.
+# Zasady hasła sprawdzamy TYLKO tu, przy rejestracji: logowanie (/token) ich
+# nie zna, więc stare konta z "niezgodnym" hasłem dalej mogą się zalogować.
 class UserCreate(SQLModel):
     username: str
-    password: str
+    # Długość: gotowe opcje Pydantica. Za krótkie/za długie -> 422.
+    password: str = Field(min_length=3, max_length=25)
+
+    # Własna zasada, której Pydantic nie ma: najwyżej 3 znaki specjalne.
+    # @field_validator("password") = "uruchom tę funkcję przy sprawdzaniu
+    # pola password". Bez dekoratora funkcja nigdy by się nie wykonała.
+    # raise ValueError -> Pydantic zamienia to na 422 z naszym komunikatem.
+    # return password -> MUSI być: to, co zwrócimy, trafia do pola.
+    @field_validator("password")
+    @classmethod
+    def check_special_chars(cls, password: str) -> str:
+        # Znak specjalny = wszystko, co NIE jest literą ani cyfrą
+        # (też spacja; polskie litery jak "ż" to litery).
+        special = 0
+        for char in password:
+            if not char.isalnum():
+                special += 1
+        if special > 3:
+            raise ValueError("Password can have at most 3 special characters")
+        return password
 
 
 # Model TABELI użytkowników (tabela "user").
