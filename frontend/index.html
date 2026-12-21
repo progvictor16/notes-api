@@ -10,7 +10,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo">📝</span>
+      <span class="logo" data-icon="pen-square"></span>
       <span>Notes</span>
       <span class="status" id="api-status" title="Stan API (GET /health)">
         <span class="dot"></span><span class="status-text">API…</span>
@@ -18,15 +18,20 @@
     </div>
     <div class="topbar-right">
       <div class="user-chip hidden" id="user-chip">
-        <span class="avatar" id="user-avatar">?</span>
-        <div class="user-meta">
-          <strong id="user-name"></strong>
-          <small id="token-timer"></small>
+        <div class="user-pill">
+          <span class="avatar" id="user-avatar">?</span>
+          <div class="user-meta">
+            <strong id="user-name"></strong>
+            <span class="meta-line">
+              <span class="pill admin hidden" id="role-badge"><span data-icon="shield"></span>admin</span>
+              <small id="token-timer"></small>
+            </span>
+          </div>
         </div>
         <button class="btn ghost small" id="token-btn" title="Pokaż, co jest w tokenie JWT">Token</button>
         <button class="btn ghost small" id="logout-btn">Wyloguj</button>
       </div>
-      <button class="btn icon" id="theme-btn" title="Zmień motyw">🌙</button>
+      <button class="btn icon" id="theme-btn" title="Zmień motyw"></button>
     </div>
   </header>
 
@@ -41,6 +46,17 @@
         <button class="tab" data-tab="register" role="tab">Rejestracja</button>
       </div>
 
+      <!-- Ramka z komunikatem (konto zablokowane, złe hasło, zajęta nazwa...).
+           Treść wstawia showAuthNotice() w app.js. -->
+      <div class="notice hidden" id="auth-notice" role="alert">
+        <span class="notice-icon" id="auth-notice-icon"></span>
+        <div class="notice-body">
+          <strong id="auth-notice-title"></strong>
+          <p id="auth-notice-text"></p>
+          <button type="button" class="notice-action hidden" id="auth-notice-action"></button>
+        </div>
+      </div>
+
       <form id="auth-form" autocomplete="on">
         <label>
           Nazwa użytkownika
@@ -51,29 +67,84 @@
           <input name="password" type="password" required autocomplete="current-password" placeholder="••••••">
         </label>
         <button class="btn primary full" type="submit" id="auth-submit">Zaloguj się</button>
-        <p class="form-error" id="auth-error"></p>
       </form>
     </section>
   </main>
 
   <!-- Główna aplikacja -->
   <main class="app hidden" id="app-screen">
-    <div class="toolbar">
-      <div class="search">
-        <span>🔍</span>
-        <input id="search" placeholder="Szukaj w notatkach…">
+    <!-- Zakładki widać tylko u admina (rola z GET /users/me).
+         To tylko wygoda: prawdziwą ochroną jest AdminUser w API (403). -->
+    <nav class="view-tabs hidden" id="view-tabs">
+      <button class="view-tab active" data-view="notes"><span data-icon="pen-square"></span>Moje notatki</button>
+      <button class="view-tab" data-view="admin"><span data-icon="shield"></span>Panel admina</button>
+    </nav>
+
+    <section id="notes-view">
+      <div class="toolbar">
+        <div class="search">
+          <span>🔍</span>
+          <input id="search" placeholder="Szukaj w notatkach…">
+        </div>
+        <span class="muted" id="notes-count"></span>
+        <button class="btn primary" id="new-note-btn">+ Nowa notatka</button>
       </div>
-      <span class="muted" id="notes-count"></span>
-      <button class="btn primary" id="new-note-btn">+ Nowa notatka</button>
-    </div>
 
-    <div class="grid" id="notes-grid"></div>
+      <div class="grid" id="notes-grid"></div>
 
-    <div class="empty hidden" id="empty-state">
-      <div class="empty-icon">🗒️</div>
-      <h2>Brak notatek</h2>
-      <p class="muted">Kliknij „Nowa notatka”, żeby dodać pierwszą.</p>
-    </div>
+      <div class="empty hidden" id="empty-state">
+        <div class="empty-icon">🗒️</div>
+        <h2>Brak notatek</h2>
+        <p class="muted">Kliknij „Nowa notatka”, żeby dodać pierwszą.</p>
+      </div>
+    </section>
+
+    <!-- Panel admina: użytkownicy i wszystkie notatki -->
+    <section id="admin-view" class="hidden">
+      <div class="page-head">
+        <h1>Panel admina</h1>
+        <p class="muted" id="admin-summary"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Użytkownicy</h2>
+          <code class="endpoint">GET /admin/users</code>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Użytkownik</th><th>Rola</th><th>Status</th>
+                <th class="num">Notatki</th><th>Akcje</th>
+              </tr>
+            </thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Wszystkie notatki</h2>
+          <div class="panel-tools">
+            <label class="select">
+              <span class="sr-only">Filtruj po właścicielu</span>
+              <select id="owner-filter"></select>
+            </label>
+            <code class="endpoint">GET /admin/notes</code>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>#</th><th>Tytuł</th><th>Treść</th><th>Właściciel</th><th>Akcje</th></tr>
+            </thead>
+            <tbody id="all-notes-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Okno: dodawanie / edycja notatki -->
@@ -95,14 +166,14 @@
     </form>
   </dialog>
 
-  <!-- Okno: potwierdzenie usunięcia -->
+  <!-- Okno: potwierdzenie (usunięcie notatki, usunięcie konta, blokada) -->
   <dialog id="confirm-dialog">
     <form method="dialog">
-      <h2>Usunąć notatkę?</h2>
+      <h2 id="confirm-title">Usunąć notatkę?</h2>
       <p class="muted" id="confirm-text"></p>
       <div class="dialog-actions">
         <button class="btn ghost" value="cancel">Anuluj</button>
-        <button class="btn danger" value="ok">Usuń</button>
+        <button class="btn danger" value="ok" id="confirm-ok">Usuń</button>
       </div>
     </form>
   </dialog>
