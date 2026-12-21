@@ -41,6 +41,7 @@ async function api(path, { method = "GET", json, form } = {}) {
   if (!res.ok) {
     const message = errorMessage(data, res.status);
     const error = new Error(message);
+    error.status = res.status; // np. 422, żeby wywołujący mógł zareagować
     if (path !== "/token") {
       // 401 = token zły albo konto usunięte, 403 "User is blocked" = blokada
       // (działa od razu, bo API przy każdym requeście czyta konto z bazy).
@@ -100,6 +101,9 @@ function minutesLeft() {
 // ---------- Logowanie / rejestracja ----------
 
 function setMode(mode) {
+  // Zmiana zakładki (logowanie <-> rejestracja) = czysty formularz.
+  // Klik w już aktywną zakładkę niczego nie kasuje.
+  if (mode !== state.mode) $("#auth-form").reset();
   state.mode = mode;
   document.querySelectorAll(".tab").forEach((t) =>
     t.classList.toggle("active", t.dataset.tab === mode)
@@ -468,6 +472,41 @@ function plural(n, one, few, many) {
 
 // asAdmin = true: admin edytuje CUDZĄ notatkę z panelu, więc zapis idzie
 // przez PUT /admin/notes/{id} (zwykłe PUT /notes/{id} dałoby mu 404).
+// ---------- Limity notatki ----------
+// Te same limity co w models.py (NoteCreate). Frontend tylko podpowiada
+// (licznik, blokada przycisku "Zapisz"); prawdziwa kontrola jest w API (422).
+const NOTE_LIMITS = { title: 25, content: 100 };
+
+// Długość liczona jak w Pythonie: [...text] traktuje emoji jako 1 znak.
+// trim(), bo saveNote i tak wysyła tekst bez spacji na początku i końcu.
+const charCount = (text) => [...text.trim()].length;
+
+// Odświeża licznik "12/25" przy polu i ustawia komunikat błędu przeglądarki.
+// setCustomValidity("...") = pole niepoprawne: formularz się nie zamknie,
+// a przeglądarka pokaże ten tekst w dymku przy polu.
+function renderNoteCounters() {
+  const form = $("#note-form");
+  for (const [name, max] of Object.entries(NOTE_LIMITS)) {
+    const field = form[name];
+    const length = charCount(field.value);
+    const counter = document.querySelector(`.char-count[data-for="${name}"]`);
+    counter.textContent = `${length}/${max}`;
+    counter.classList.toggle("over", length > max);
+    counter.classList.toggle("near", length <= max && length >= max * 0.9);
+    const label = name === "title" ? "Tytuł" : "Treść";
+    let message = "";
+    if (length === 0) message = `${label} nie może być pusty.`;
+    else if (length > max) message = `${label} może mieć maksymalnie ${max} znaków (masz ${length}).`;
+    field.setCustomValidity(message);
+  }
+  // Przycisk "Zapisz" aktywny tylko, gdy oba pola mieszczą się w limitach.
+  // Wyłączony przycisk blokuje też zapis Enterem.
+  const valid = form.checkValidity();
+  const save = $("#note-save");
+  save.disabled = !valid;
+  save.title = valid ? "" : "Popraw tytuł albo treść, żeby zapisać";
+}
+
 function openEditor(note, asAdmin = false) {
   state.editingId = note ? note.id : null;
   state.editingAsAdmin = asAdmin;
@@ -478,6 +517,7 @@ function openEditor(note, asAdmin = false) {
   if (note && asAdmin) title = `Edycja notatki #${note.id} (${ownerName(note)})`;
   else if (note) title = `Edycja notatki #${noteNumber(note)}`;
   $("#note-dialog-title").textContent = title;
+  renderNoteCounters();
   $("#note-dialog").returnValue = ""; // Esc nie może "odziedziczyć" poprzedniego "save"
   $("#note-dialog").showModal();
   form.title.focus();
@@ -497,6 +537,15 @@ async function saveNote() {
     }
     refreshAll();
   } catch (err) {
+    if (err.status === 422) {
+      // API odrzuciło dane (np. limity się zmieniły). Otwieramy okno jeszcze
+      // raz z tym samym tekstem, żeby nic nie przepadło.
+      toast("Notatka nie spełnia limitów. Popraw ją i zapisz ponownie.", "error");
+      renderNoteCounters();
+      $("#note-dialog").returnValue = "";
+      $("#note-dialog").showModal();
+      return;
+    }
     showError(err);
   }
 }
@@ -925,6 +974,8 @@ $("#owner-filter").addEventListener("change", (e) => {
 });
 // Ikony wpisane w HTML jako <span data-icon="...">.
 document.querySelectorAll("[data-icon]").forEach((el) => el.replaceWith(icon(el.dataset.icon)));
+$("#note-form").title.addEventListener("input", renderNoteCounters);
+$("#note-form").content.addEventListener("input", renderNoteCounters);
 $("#note-dialog").addEventListener("close", () => {
   if ($("#note-dialog").returnValue === "save") saveNote();
 });

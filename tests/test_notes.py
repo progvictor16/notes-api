@@ -174,3 +174,68 @@ def test_cannot_modify_other_users_note(client: TestClient, auth_headers: dict):
     response = client.get(f"/notes/{note_id}", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["title"] == "title"
+
+
+# --- Testy limitów notatki -------------------------------------------------------
+# Limity z models.py (NoteCreate): tytuł 1-25 znaków, treść 1-100.
+# Do granic zawsze "a" * N: jedna litera = dokładnie N znaków.
+# ("tresc" * 100 to 500 znaków, taki test nie pilnowałby granicy 100.)
+
+
+def test_note_title_too_long(client: TestClient, auth_headers: dict):
+    response = client.post(
+        "/notes", json={"title": "a" * 26, "content": "tresc"}, headers=auth_headers
+    )
+    assert response.status_code == 422
+
+
+def test_note_content_too_long(client: TestClient, auth_headers: dict):
+    response = client.post(
+        "/notes", json={"title": "a", "content": "a" * 101}, headers=auth_headers
+    )
+    assert response.status_code == 422
+
+
+def test_note_empty(client: TestClient, auth_headers: dict):
+    response = client.post(
+        "/notes", json={"title": "", "content": "tresc"}, headers=auth_headers
+    )
+    assert response.status_code == 422
+
+    response = client.post(
+        "/notes", json={"title": "a", "content": ""}, headers=auth_headers
+    )
+    assert response.status_code == 422
+
+
+def test_note_limits_ok(client: TestClient, auth_headers: dict):
+    response = client.post(
+        "/notes",
+        json={"title": "a" * 25, "content": "a" * 100},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+
+
+def test_update_note_too_long(client: TestClient, auth_headers: dict):
+    response = client.post(
+        "/notes",
+        json={"title": "a" * 25, "content": "a" * 100},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+
+    note_id = response.json()["id"]
+
+    response = client.put(
+        f"/notes/{note_id}",
+        json={"title": "a" * 26, "content": "a" * 100},
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
+
+    # Samo 422 to odpowiedź API. GET sprawdza, czy w bazie naprawdę
+    # został stary tytuł (czyli że odrzucony PUT niczego nie zapisał).
+    response = client.get(f"/notes/{note_id}", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json()["title"] == "a" * 25

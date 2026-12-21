@@ -9,9 +9,13 @@ from sqlmodel import Field, SQLModel
 # Model WEJŚCIOWY: to, co klient wysyła w POST i PUT.
 # Nie ma id, bo id nadaje baza, a nie klient.
 # FastAPI sprawdza nim body requestu: brak pola albo zły typ -> odpowiedź 422.
+# Limity długości działają we WSZYSTKICH endpointach, które przyjmują
+# NoteCreate: POST /notes, PUT /notes/{id} i PUT /admin/notes/{id}.
+# Za długi albo pusty tekst -> 422, zanim ruszy kod endpointu.
+# Uwaga: "   " (same spacje) to dla Pydantica 3 znaki, więc przechodzi.
 class NoteCreate(SQLModel):
-    title: str
-    content: str
+    title: str = Field(min_length=1, max_length=25)
+    content: str = Field(min_length=1, max_length=100)
 
 
 # Model TABELI: to, co jest zapisane w bazie.
