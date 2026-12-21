@@ -93,6 +93,8 @@ body {
 }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .6; cursor: wait; }
+/* "Zapisz" wyłączony przez limity (a nie przez ładowanie): inny kursor */
+#note-save:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .btn.primary { background: var(--primary); color: #fff; }
 .btn.primary:hover { background: var(--primary-hover); }
 .btn.ghost { background: transparent; color: var(--text); border-color: var(--border); }
@@ -148,6 +150,12 @@ input:focus, textarea:focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 textarea { resize: vertical; }
+
+/* Licznik znaków w oknie notatki: "12/25" po prawej od etykiety */
+.label-row { display: flex; justify-content: space-between; align-items: baseline; }
+.char-count { font-size: .75rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.char-count.near { color: var(--warning, #b7791f); }
+.char-count.over { color: var(--danger); font-weight: 600; }
 
 /* Wymagania hasła pod polem (rejestracja) */
 .pw-rules { list-style: none; margin: -6px 0 16px; padding: 0; display: grid; gap: 5px; }

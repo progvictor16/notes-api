@@ -157,12 +157,13 @@
   <dialog id="note-dialog">
     <form method="dialog" id="note-form">
       <h2 id="note-dialog-title">Nowa notatka</h2>
+      <!-- Licznik znaków przy każdym polu. Limity jak w models.py (NoteCreate). -->
       <label>
-        Tytuł
+        <span class="label-row">Tytuł <span class="char-count" data-for="title"></span></span>
         <input name="title" required placeholder="Tytuł notatki">
       </label>
       <label>
-        Treść
+        <span class="label-row">Treść <span class="char-count" data-for="content"></span></span>
         <textarea name="content" required rows="8" placeholder="Co chcesz zapisać?"></textarea>
       </label>
       <div class="dialog-actions">
