@@ -37,6 +37,45 @@ def test_create_user_duplicate(client: TestClient):
     assert response.status_code == 409
 
 
+# --- Testy walidacji hasła -------------------------------------------------------
+# Zasady z models.py (UserCreate): 3-25 znaków, najwyżej 3 znaki specjalne.
+# Złe hasło odrzuca Pydantic, zanim ruszy kod endpointu -> 422.
+# Testujemy obie strony granicy: "o jeden za dużo" ma NIE przejść,
+# a "dokładnie na granicy" MA przejść (tu najłatwiej o pomyłkę > vs >=).
+
+
+def test_password_too_short(client: TestClient):
+    response = client.post("/users", json={"username": "victor", "password": "ab"})
+    assert response.status_code == 422
+
+
+def test_password_too_long(client: TestClient):
+    response = client.post("/users", json={"username": "victor", "password": "a" * 26})
+    assert response.status_code == 422
+
+
+def test_password_too_many_special(client: TestClient):
+    # 4 znaki specjalne: @ # $ !
+    response = client.post("/users", json={"username": "victor", "password": "ab@#$!"})
+    assert response.status_code == 422
+
+
+def test_password_limits_ok(client: TestClient):
+    # Każde konto z INNĄ nazwą: ta sama nazwa dałaby 409 (zajęta),
+    # a my chcemy sprawdzić hasło, nie nazwę.
+    # Dokładnie 3 znaki -> OK.
+    response = client.post("/users", json={"username": "victor", "password": "abc"})
+    assert response.status_code == 201
+
+    # Dokładnie 3 znaki specjalne (# @ !) -> OK.
+    response = client.post("/users", json={"username": "victor1", "password": "ab#c@!"})
+    assert response.status_code == 201
+
+    # Dokładnie 25 znaków -> OK.
+    response = client.post("/users", json={"username": "victor2", "password": "a" * 25})
+    assert response.status_code == 201
+
+
 # --- Testy logowania -------------------------------------------------------------
 # Kolejność jak w prawdziwej aplikacji: najpierw rejestracja (POST /users),
 # potem logowanie (POST /token), które dopiero WYDAJE token.

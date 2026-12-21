@@ -107,7 +107,63 @@ function setMode(mode) {
   $("#auth-submit").textContent = mode === "login" ? "Zaloguj się" : "Załóż konto";
   $("#auth-form").password.autocomplete =
     mode === "login" ? "current-password" : "new-password";
+  // Wymagania hasła pokazujemy tylko przy rejestracji: przy logowaniu stare
+  // konta mogą mieć hasło sprzed tych zasad i dalej muszą móc wejść.
+  $("#pw-rules").classList.toggle("hidden", mode !== "register");
+  renderPasswordRules();
   hideAuthNotice();
+}
+
+// ---------- Wymagania hasła (rejestracja) ----------
+// Te same zasady co w models.py (UserCreate). Frontend sprawdza je tylko
+// dla WYGODY (podpowiedź na żywo, bez czekania na serwer). Prawdziwa
+// kontrola jest w API: ominięcie frontendu i tak skończy się 422.
+const PASSWORD_RULES = { min: 3, max: 25, maxSpecial: 3 };
+
+function passwordCheck(password) {
+  // [...password] dzieli na znaki tak jak Python (emoji = 1 znak, a nie 2).
+  const chars = [...password];
+  // Znak specjalny = nie litera (\p{L}, też "ż") i nie cyfra (\p{N}),
+  // czyli to samo co `not char.isalnum()` w Pythonie.
+  const special = chars.filter((c) => !/[\p{L}\p{N}]/u.test(c)).length;
+  return {
+    length: chars.length,
+    special,
+    lengthOk: chars.length >= PASSWORD_RULES.min && chars.length <= PASSWORD_RULES.max,
+    specialOk: special <= PASSWORD_RULES.maxSpecial,
+  };
+}
+
+// Odhacza zasady pod polem hasła: szare (puste pole), zielone, czerwone.
+function renderPasswordRules() {
+  const password = $("#auth-form").password.value;
+  const check = passwordCheck(password);
+  const rules = {
+    length: {
+      ok: check.lengthOk,
+      text: `${PASSWORD_RULES.min}–${PASSWORD_RULES.max} znaków`,
+      // Licznik jak w polach z limitem znaków, np. "6/25".
+      count: password === "" ? "" : `${check.length}/${PASSWORD_RULES.max}`,
+    },
+    special: {
+      ok: check.specialOk,
+      text: `Maksymalnie ${PASSWORD_RULES.maxSpecial} znaki specjalne (np. ! @ #)`,
+      count: "",
+      hint: "Znak specjalny to wszystko poza literą i cyfrą, także spacja.",
+    },
+  };
+  for (const [name, rule] of Object.entries(rules)) {
+    const li = document.querySelector(`#pw-rules [data-rule="${name}"]`);
+    const status = password === "" ? "idle" : rule.ok ? "ok" : "bad";
+    li.className = status;
+    li.querySelector(".rule-icon").replaceChildren(
+      icon({ idle: "circle", ok: "check", bad: "x" }[status])
+    );
+    li.querySelector(".rule-text").textContent = rule.text;
+    li.querySelector(".rule-count").textContent = rule.count;
+    li.title = rule.hint || "";
+  }
+  return check.lengthOk && check.specialOk;
 }
 
 // ---------- Komunikaty na ekranie logowania ----------
@@ -157,6 +213,12 @@ const NOTICES = {
     title: "Sesja wygasła",
     text: "Token stracił ważność. Zaloguj się ponownie, żeby kontynuować.",
   }),
+  weakPassword: () => ({
+    kind: "warning",
+    icon: "lock",
+    title: "Hasło nie spełnia wymagań",
+    text: "Hasło musi mieć 3–25 znaków i maksymalnie 3 znaki specjalne.",
+  }),
   other: (message) => ({
     kind: "danger",
     icon: "alert",
@@ -171,6 +233,8 @@ function authNoticeFor(err, username) {
   if (err.message === "User is blocked") return NOTICES.blocked(username);
   if (err.message === "Incorrect username or password") return NOTICES.wrongPassword();
   if (err.message === "Username already taken") return NOTICES.taken(username);
+  // 422 z POST /users: Pydantic odrzucił hasło (długość albo znaki specjalne).
+  if (/String should have|special characters/.test(err.message)) return NOTICES.weakPassword();
   return NOTICES.other(err.message);
 }
 
@@ -210,6 +274,13 @@ async function handleAuth(event) {
   const password = form.password.value;
   const button = $("#auth-submit");
   hideAuthNotice();
+
+  // Przy rejestracji nie wysyłamy hasła, które API i tak odrzuci (422).
+  if (state.mode === "register" && !renderPasswordRules()) {
+    showAuthNotice(NOTICES.weakPassword());
+    form.password.focus();
+    return;
+  }
   button.disabled = true;
 
   try {
@@ -222,6 +293,7 @@ async function handleAuth(event) {
     showApp();
   } catch (err) {
     form.password.value = "";
+    renderPasswordRules(); // pole wyczyszczone -> lista wraca do szarej
     showAuthNotice(authNoticeFor(err, username));
   } finally {
     button.disabled = false;
@@ -245,6 +317,7 @@ function logout(notice) {
   $("#auth-screen").classList.remove("hidden");
   if (notice) showAuthNotice(notice);
   else hideAuthNotice();
+  renderPasswordRules();
 }
 
 // ---------- Widoki ----------
@@ -777,6 +850,8 @@ const ICONS = {
     '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
   "pen-square":
     '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.38 2.62a1 1 0 0 1 3 3l-9.01 9.02a2 2 0 0 1-.85.5l-2.88.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/>',
+  circle: '<circle cx="12" cy="12" r="10"/>',
+  x: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -835,6 +910,8 @@ document.querySelectorAll(".tab").forEach((t) =>
 $("#auth-form").addEventListener("submit", handleAuth);
 // Inna nazwa użytkownika = komunikat o blokadzie już nieaktualny.
 $("#auth-form").username.addEventListener("input", hideAuthNotice);
+$("#auth-form").password.addEventListener("input", renderPasswordRules);
+renderPasswordRules();
 $("#logout-btn").addEventListener("click", () => logout());
 $("#token-btn").addEventListener("click", showToken);
 $("#new-note-btn").addEventListener("click", () => openEditor(null));
