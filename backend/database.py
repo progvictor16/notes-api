@@ -2,11 +2,16 @@
 # SQLite to cała baza w jednym pliku (tu notes.db), bez osobnego serwera.
 # Plik notes.db jest w .gitignore: to dane, a nie kod, więc nie trafia do repo.
 
+from pathlib import Path
+
 from sqlmodel import Session, SQLModel, create_engine
 
-sqlite_file_name = "notes.db"
-# Adres bazy: "sqlite:///" + nazwa pliku (3 ukośniki = ścieżka względna).
-sqlite_url = f"sqlite:///{sqlite_file_name}"
+# Baza leży w głównym folderze projektu (piętro wyżej niż backend/).
+# Pełna ścieżka zamiast samego "notes.db": inaczej uruchomienie serwera
+# z innego folderu utworzyłoby tam drugą, pustą bazę.
+sqlite_file = Path(__file__).parent.parent / "notes.db"
+# Adres bazy: "sqlite:///" + ścieżka do pliku.
+sqlite_url = f"sqlite:///{sqlite_file}"
 
 # SQLite domyślnie pozwala używać połączenia tylko w wątku, który je otworzył.
 # FastAPI obsługuje requesty w różnych wątkach, więc wyłączamy to sprawdzanie.

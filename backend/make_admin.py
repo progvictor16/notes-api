@@ -1,5 +1,5 @@
 # make_admin.py - nadaje rolę admina istniejącemu użytkownikowi.
-# Użycie (z folderu projektu):  python make_admin.py admin
+# Użycie (z folderu projektu):  python backend/make_admin.py admin
 #
 # Dlaczego skrypt, a nie endpoint? Problem jajka i kury: adminem może zrobić
 # tylko admin, a na początku żadnego nie ma. Skrypt zmienia rolę PROSTO W BAZIE,
@@ -14,12 +14,12 @@ from sqlmodel import Session, select
 from database import engine
 from models import User
 
-# sys.argv = lista słów wpisanych w terminalu, np. dla "python make_admin.py admin":
-#   ["make_admin.py", "admin"]  ->  [0] to nazwa skryptu, [1] to nazwa użytkownika.
+# sys.argv = lista słów wpisanych w terminalu, np. dla "python backend/make_admin.py admin":
+#   ["backend/make_admin.py", "admin"]  ->  [0] to nazwa skryptu, [1] to nazwa użytkownika.
 # Inna liczba słów = ktoś pomylił komendę: pokazujemy, jak jej użyć.
 # sys.exit(1) kończy skrypt z kodem błędu (0 = sukces, coś innego = błąd).
 if len(sys.argv) != 2:
-    print("Użycie: python make_admin.py <username>")
+    print("Użycie: python backend/make_admin.py <username>")
     sys.exit(1)
 username = sys.argv[1]
 
