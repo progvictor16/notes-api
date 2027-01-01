@@ -5,7 +5,7 @@
 # zamiast osobnej przy każdej scenie.
 #
 # Uruchamianie (z głównego folderu projektu): python -m pytest
-# pytest.ini mówi pytestowi, gdzie szukać testów (tests/) i kodu aplikacji (.).
+# pytest.ini mówi pytestowi, gdzie szukać testów (tests/) i kodu (backend/).
 
 import pytest
 from fastapi.testclient import TestClient

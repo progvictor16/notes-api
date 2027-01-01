@@ -33,7 +33,7 @@ Install dependencies and start the server:
 
 ```bash
 pip install -r requirements.txt
-fastapi dev main.py
+fastapi dev backend/main.py
 ```
 
 Open http://127.0.0.1:8000/docs to try the API in your browser.
@@ -70,16 +70,17 @@ Tests use a separate in-memory database, so they never touch `notes.db`.
 ## Project structure
 
 ```
-main.py           # app setup, logging, routers, frontend
-notes.py          # /notes endpoints (CRUD, only your own notes)
-auth.py           # /users and /token (register, login)
-admin.py          # /admin endpoints (users, blocking, moderation)
-dependencies.py   # shared dependencies (session, current user, admin)
-models.py         # data models (User, Note, ...)
-database.py       # database connection and session
-security.py       # password hashing and JWT tokens
-make_admin.py     # script that gives a user the admin role
-frontend/         # static web UI
-tests/            # automatic tests (conftest.py = shared fixtures)
-pytest.ini        # pytest settings
+backend/              # Python code (API)
+  main.py             # app setup, logging, routers, frontend
+  notes.py            # /notes endpoints (CRUD, only your own notes)
+  auth.py             # /users and /token (register, login)
+  admin.py            # /admin endpoints (users, blocking, moderation)
+  dependencies.py     # shared dependencies (session, current user, admin)
+  models.py           # data models (User, Note, ...)
+  database.py         # database connection and session
+  security.py         # password hashing and JWT tokens
+  make_admin.py       # script that gives a user the admin role
+frontend/             # static web UI
+tests/                # automatic tests (conftest.py = shared fixtures)
+pytest.ini            # pytest settings
 ```

@@ -1,5 +1,6 @@
 # main.py - punkt startowy: SKŁADA aplikację z gotowych części.
-# Uruchamianie: fastapi dev main.py  ->  dokumentacja w przeglądarce: /docs
+# Uruchamianie (z głównego folderu projektu): fastapi dev backend/main.py
+#   ->  dokumentacja w przeglądarce: /docs
 #
 # Sam prawie nie ma endpointów. Robi tylko rzeczy wspólne dla całej aplikacji:
 # logi, middleware, start bazy, frontend, /health i podpięcie routerów:
@@ -46,8 +47,9 @@ app.include_router(admin_router)
 # Frontend (folder frontend/: HTML, CSS, JS) serwowany pod adresem /app.
 # Ten sam adres co API = przeglądarka nie blokuje requestów (brak problemu CORS).
 # html=True: wejście na /app/ zwraca frontend/index.html.
-# Path(__file__).parent = folder, w którym leży main.py (działa z każdego miejsca).
-FRONTEND_DIR = Path(__file__).parent / "frontend"
+# Path(__file__) = ten plik, .parent = backend/, .parent.parent = główny folder
+# projektu, a w nim leży frontend/ (działa z każdego miejsca).
+FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
