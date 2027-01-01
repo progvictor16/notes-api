@@ -42,6 +42,8 @@ async function api(path, { method = "GET", json, form } = {}) {
     const message = errorMessage(data, res.status);
     const error = new Error(message);
     error.status = res.status; // np. 422, żeby wywołujący mógł zareagować
+    // Przy 422 API podaje też pole: loc = ["body", "username"] -> "username".
+    if (Array.isArray(data?.detail)) error.field = data.detail[0]?.loc?.at(-1);
     if (path !== "/token") {
       // 401 = token zły albo konto usunięte, 403 "User is blocked" = blokada
       // (działa od razu, bo API przy każdym requeście czyta konto z bazy).
@@ -111,17 +113,19 @@ function setMode(mode) {
   $("#auth-submit").textContent = mode === "login" ? "Zaloguj się" : "Załóż konto";
   $("#auth-form").password.autocomplete =
     mode === "login" ? "current-password" : "new-password";
-  // Wymagania hasła pokazujemy tylko przy rejestracji: przy logowaniu stare
+  // Wymagania nazwy i hasła pokazujemy tylko przy rejestracji: przy logowaniu stare
   // konta mogą mieć hasło sprzed tych zasad i dalej muszą móc wejść.
   $("#pw-rules").classList.toggle("hidden", mode !== "register");
-  renderPasswordRules();
+  $("#name-rules").classList.toggle("hidden", mode !== "register");
+  renderAuthRules();
   hideAuthNotice();
 }
 
-// ---------- Wymagania hasła (rejestracja) ----------
+// ---------- Wymagania nazwy i hasła (rejestracja) ----------
 // Te same zasady co w models.py (UserCreate). Frontend sprawdza je tylko
 // dla WYGODY (podpowiedź na żywo, bez czekania na serwer). Prawdziwa
 // kontrola jest w API: ominięcie frontendu i tak skończy się 422.
+const USERNAME_RULES = { min: 3, max: 20 };
 const PASSWORD_RULES = { min: 3, max: 25, maxSpecial: 3 };
 
 function passwordCheck(password) {
@@ -138,36 +142,61 @@ function passwordCheck(password) {
   };
 }
 
-// Odhacza zasady pod polem hasła: szare (puste pole), zielone, czerwone.
-function renderPasswordRules() {
-  const password = $("#auth-form").password.value;
-  const check = passwordCheck(password);
-  const rules = {
-    length: {
-      ok: check.lengthOk,
-      text: `${PASSWORD_RULES.min}–${PASSWORD_RULES.max} znaków`,
-      // Licznik jak w polach z limitem znaków, np. "6/25".
-      count: password === "" ? "" : `${check.length}/${PASSWORD_RULES.max}`,
-    },
-    special: {
-      ok: check.specialOk,
-      text: `Maksymalnie ${PASSWORD_RULES.maxSpecial} znaki specjalne (np. ! @ #)`,
-      count: "",
-      hint: "Znak specjalny to wszystko poza literą i cyfrą, także spacja.",
-    },
-  };
+// Odhacza zasady na liście pod polem: szare (puste pole), zielone, czerwone.
+// Zwraca true, gdy wszystkie zasady są spełnione.
+function renderRuleList(listId, value, rules) {
   for (const [name, rule] of Object.entries(rules)) {
-    const li = document.querySelector(`#pw-rules [data-rule="${name}"]`);
-    const status = password === "" ? "idle" : rule.ok ? "ok" : "bad";
+    const li = document.querySelector(`#${listId} [data-rule="${name}"]`);
+    const status = value === "" ? "idle" : rule.ok ? "ok" : "bad";
     li.className = status;
     li.querySelector(".rule-icon").replaceChildren(
       icon({ idle: "circle", ok: "check", bad: "x" }[status])
     );
     li.querySelector(".rule-text").textContent = rule.text;
-    li.querySelector(".rule-count").textContent = rule.count;
+    li.querySelector(".rule-count").textContent = value === "" ? "" : rule.count || "";
     li.title = rule.hint || "";
   }
-  return check.lengthOk && check.specialOk;
+  return Object.values(rules).every((rule) => rule.ok);
+}
+
+function renderUsernameRules() {
+  // trim(), bo handleAuth wysyła nazwę bez spacji na początku i końcu.
+  const username = $("#auth-form").username.value.trim();
+  const chars = [...username];
+  return renderRuleList("name-rules", username, {
+    length: {
+      ok: chars.length >= USERNAME_RULES.min && chars.length <= USERNAME_RULES.max,
+      text: `${USERNAME_RULES.min}–${USERNAME_RULES.max} znaków`,
+      count: `${chars.length}/${USERNAME_RULES.max}`,
+    },
+    chars: {
+      ok: chars.every((c) => /[\p{L}\p{N}_-]/u.test(c)),
+      text: "Tylko litery, cyfry, _ i - (bez spacji)",
+    },
+  });
+}
+
+function renderPasswordRules() {
+  const password = $("#auth-form").password.value;
+  const check = passwordCheck(password);
+  return renderRuleList("pw-rules", password, {
+    length: {
+      ok: check.lengthOk,
+      text: `${PASSWORD_RULES.min}–${PASSWORD_RULES.max} znaków`,
+      // Licznik jak w polach z limitem znaków, np. "6/25".
+      count: `${check.length}/${PASSWORD_RULES.max}`,
+    },
+    special: {
+      ok: check.specialOk,
+      text: `Maksymalnie ${PASSWORD_RULES.maxSpecial} znaki specjalne (np. ! @ #)`,
+      hint: "Znak specjalny to wszystko poza literą i cyfrą, także spacja.",
+    },
+  });
+}
+
+function renderAuthRules() {
+  renderUsernameRules();
+  renderPasswordRules();
 }
 
 // ---------- Komunikaty na ekranie logowania ----------
@@ -217,11 +246,17 @@ const NOTICES = {
     title: "Sesja wygasła",
     text: "Token stracił ważność. Zaloguj się ponownie, żeby kontynuować.",
   }),
+  badUsername: () => ({
+    kind: "warning",
+    icon: "alert",
+    title: "Nazwa nie spełnia wymagań",
+    text: "Sprawdź listę pod polem.",
+  }),
   weakPassword: () => ({
     kind: "warning",
     icon: "lock",
     title: "Hasło nie spełnia wymagań",
-    text: "Hasło musi mieć 3–25 znaków i maksymalnie 3 znaki specjalne.",
+    text: "Sprawdź listę pod polem.",
   }),
   other: (message) => ({
     kind: "danger",
@@ -237,8 +272,9 @@ function authNoticeFor(err, username) {
   if (err.message === "User is blocked") return NOTICES.blocked(username);
   if (err.message === "Incorrect username or password") return NOTICES.wrongPassword();
   if (err.message === "Username already taken") return NOTICES.taken(username);
-  // 422 z POST /users: Pydantic odrzucił hasło (długość albo znaki specjalne).
-  if (/String should have|special characters/.test(err.message)) return NOTICES.weakPassword();
+  // 422 z POST /users: Pydantic odrzucił dane, err.field mówi, które pole.
+  if (err.status === 422 && err.field === "username") return NOTICES.badUsername();
+  if (err.status === 422 && err.field === "password") return NOTICES.weakPassword();
   return NOTICES.other(err.message);
 }
 
@@ -279,7 +315,12 @@ async function handleAuth(event) {
   const button = $("#auth-submit");
   hideAuthNotice();
 
-  // Przy rejestracji nie wysyłamy hasła, które API i tak odrzuci (422).
+  // Przy rejestracji nie wysyłamy danych, które API i tak odrzuci (422).
+  if (state.mode === "register" && !renderUsernameRules()) {
+    showAuthNotice(NOTICES.badUsername());
+    form.username.focus();
+    return;
+  }
   if (state.mode === "register" && !renderPasswordRules()) {
     showAuthNotice(NOTICES.weakPassword());
     form.password.focus();
@@ -321,7 +362,7 @@ function logout(notice) {
   $("#auth-screen").classList.remove("hidden");
   if (notice) showAuthNotice(notice);
   else hideAuthNotice();
-  renderPasswordRules();
+  renderAuthRules();
 }
 
 // ---------- Widoki ----------
@@ -960,7 +1001,8 @@ $("#auth-form").addEventListener("submit", handleAuth);
 // Inna nazwa użytkownika = komunikat o blokadzie już nieaktualny.
 $("#auth-form").username.addEventListener("input", hideAuthNotice);
 $("#auth-form").password.addEventListener("input", renderPasswordRules);
-renderPasswordRules();
+$("#auth-form").username.addEventListener("input", renderUsernameRules);
+renderAuthRules();
 $("#logout-btn").addEventListener("click", () => logout());
 $("#token-btn").addEventListener("click", showToken);
 $("#new-note-btn").addEventListener("click", () => openEditor(null));

@@ -76,6 +76,40 @@ def test_password_limits_ok(client: TestClient):
     assert response.status_code == 201
 
 
+# --- Testy walidacji nazwy użytkownika -------------------------------------------
+# Zasady z models.py (UserCreate): 3-20 znaków, tylko litery, cyfry, _ i -.
+# Hasło jest zawsze poprawne: wtedy 422 może oznaczać tylko złą nazwę.
+
+
+def test_username_too_short(client: TestClient):
+    response = client.post("/users", json={"username": "ab", "password": "kot1234"})
+    assert response.status_code == 422
+
+
+def test_username_too_long(client: TestClient):
+    response = client.post("/users", json={"username": "a" * 21, "password": "kot1234"})
+    assert response.status_code == 422
+
+
+def test_username_invalid_chars(client: TestClient):
+    response = client.post("/users", json={"username": "a b", "password": "kot1234"})
+    assert response.status_code == 422
+
+    response = client.post("/users", json={"username": "a!b", "password": "kot1234"})
+    assert response.status_code == 422
+
+
+def test_username_limits_ok(client: TestClient):
+    response = client.post("/users", json={"username": "a" * 20, "password": "kot1234"})
+    assert response.status_code == 201
+
+    response = client.post("/users", json={"username": "abc", "password": "kot1234"})
+    assert response.status_code == 201
+
+    response = client.post("/users", json={"username": "a_b-c", "password": "kot1234"})
+    assert response.status_code == 201
+
+
 # --- Testy logowania -------------------------------------------------------------
 # Kolejność jak w prawdziwej aplikacji: najpierw rejestracja (POST /users),
 # potem logowanie (POST /token), które dopiero WYDAJE token.

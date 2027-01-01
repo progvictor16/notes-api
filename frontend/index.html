@@ -62,6 +62,11 @@
           Nazwa użytkownika
           <input name="username" required minlength="1" autocomplete="username" placeholder="np. victor">
         </label>
+        <!-- Wymagania nazwy: tylko przy rejestracji (jak przy haśle niżej). -->
+        <ul class="pw-rules hidden" id="name-rules" aria-live="polite">
+          <li data-rule="length"><span class="rule-icon"></span><span class="rule-text"></span><span class="rule-count"></span></li>
+          <li data-rule="chars"><span class="rule-icon"></span><span class="rule-text"></span><span class="rule-count"></span></li>
+        </ul>
         <label>
           Hasło
           <input name="password" type="password" required autocomplete="current-password" placeholder="••••••">
