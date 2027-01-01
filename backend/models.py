@@ -45,12 +45,23 @@ class Note(NoteCreate, table=True):
 # Model WEJŚCIOWY rejestracji (POST /users).
 # Tu hasło jest jeszcze zwykłym tekstem. Endpoint od razu zamienia je na hash
 # i samo hasło nigdzie nie jest zapisywane.
-# Zasady hasła sprawdzamy TYLKO tu, przy rejestracji: logowanie (/token) ich
-# nie zna, więc stare konta z "niezgodnym" hasłem dalej mogą się zalogować.
+# Zasady nazwy i hasła sprawdzamy TYLKO tu, przy rejestracji: logowanie (/token) ich
+# nie zna, więc stare konta z "niezgodnymi" danymi dalej mogą się zalogować.
 class UserCreate(SQLModel):
-    username: str
+    username: str = Field(min_length=3, max_length=20)
     # Długość: gotowe opcje Pydantica. Za krótkie/za długie -> 422.
     password: str = Field(min_length=3, max_length=25)
+
+    # Nazwa: tylko litery (też polskie), cyfry, _ i -.
+    # Sprawdzamy listę DOZWOLONYCH znaków, a nie zakazanych: zakazanych
+    # są tysiące i zawsze jakiś by się przemknął.
+    @field_validator("username")
+    @classmethod
+    def check_username(cls, username: str) -> str:
+        for char in username:
+            if not char.isalnum() and char not in "_-":
+                raise ValueError("Username can only contain letters, digits, _ and -")
+        return username
 
     # Własna zasada, której Pydantic nie ma: najwyżej 3 znaki specjalne.
     # @field_validator("password") = "uruchom tę funkcję przy sprawdzaniu
